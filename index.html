@@ -3,100 +3,173 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>字幕機連線測試</title>
+<meta name="theme-color" content="#111418">
+<title>字幕機看板編輯器</title>
 <style>
   :root { --bg:#111418; --card:#1b2027; --line:#2c333d; --text:#e8ecf1; --mute:#9aa4b1; --acc:#3ba7ff; --ok:#3ccf7a; --bad:#ff6b6b; --warn:#ffc04d; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, "Noto Sans TC", "PingFang TC", sans-serif; background:var(--bg); color:var(--text); font-size:16px; }
-  header { padding:16px; border-bottom:1px solid var(--line); }
-  h1 { margin:0; font-size:20px; }
-  header p { margin:6px 0 0; color:var(--mute); font-size:14px; }
-  main { padding:12px; max-width:720px; margin:0 auto; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
-  h2 { font-size:16px; margin:0 0 10px; }
-  button { font:inherit; border:0; border-radius:10px; padding:12px 14px; background:var(--acc); color:#fff; font-weight:600; }
+  header { padding:14px 16px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:19px; }
+  main { padding:10px; max-width:760px; margin:0 auto; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  h2 { font-size:16px; margin:0 0 10px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  button { font:inherit; border:0; border-radius:10px; padding:11px 13px; background:var(--acc); color:#fff; font-weight:600; }
   button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); font-weight:500; }
+  button.small { padding:7px 10px; font-size:14px; }
+  button.danger { background:transparent; border:1px solid #7a2a2a; color:#ffb0b0; font-weight:500; }
   button:disabled { opacity:.45; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .row > button { flex:1 1 auto; }
-  .notice { background:#3a2a10; border:1px solid #6b4d16; color:#ffd99a; border-radius:10px; padding:10px 12px; font-size:14px; margin-bottom:12px; }
+  .row.grow > * { flex:1 1 auto; }
+  .notice { background:#3a2a10; border:1px solid #6b4d16; color:#ffd99a; border-radius:10px; padding:10px 12px; font-size:14px; margin-bottom:10px; }
   .notice.bad { background:#3a1414; border-color:#7a2a2a; color:#ffc0c0; }
-  .panel { border:1px solid var(--line); border-radius:10px; padding:10px; margin-top:10px; }
+  label { font-size:14px; color:var(--mute); }
+  input, select, textarea { font:inherit; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  input[type=number] { width:76px; }
+  input[type=color] { width:44px; height:38px; padding:2px; }
+  input[type=range] { flex:1 1 160px; }
+  textarea { width:100%; min-height:110px; font-size:14px; }
+  .small { font-size:13px; color:var(--mute); }
+  .warn { color:var(--warn); }
+  .bad-t { color:var(--bad); }
+  /* 預覽 */
+  #previewWrap { position:sticky; top:0; z-index:5; }
+  #preview { display:block; width:100%; background:#000; border-radius:8px; image-rendering:pixelated; }
+  /* 畫面卡片 */
+  .scr { border:1px solid var(--line); border-radius:10px; margin-top:8px; overflow:hidden; }
+  .scr.open { border-color:var(--acc); }
+  .scr-head { display:flex; gap:8px; align-items:center; padding:8px; }
+  .scr-head .no { color:var(--mute); font-size:13px; width:20px; text-align:center; }
+  .scr-head canvas { width:96px; flex:0 0 96px; background:#000; border-radius:4px; image-rendering:pixelated; }
+  .scr-head .sum { flex:1 1 auto; min-width:0; font-size:14px; }
+  .scr-head .sum b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+  .scr-head .sum span { color:var(--mute); font-size:12px; }
+  .scr-head .mv { display:flex; flex-direction:column; gap:4px; }
+  .scr-head .mv button { padding:3px 10px; font-size:13px; }
+  .scr-body { padding:10px; border-top:1px solid var(--line); display:grid; gap:10px; }
+  .field { display:grid; gap:6px; }
+  .swatches { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .sw { width:30px; height:30px; border-radius:50%; border:2px solid #444; padding:0; }
+  .sw.on { border-color:#fff; box-shadow:0 0 0 2px var(--acc); }
+  .seg { display:flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; flex-wrap:wrap; }
+  .seg button { flex:1 1 auto; border-radius:0; background:transparent; color:var(--text); font-weight:500; padding:8px 10px; border-right:1px solid var(--line); }
+  .seg button:last-child { border-right:0; }
+  .seg button.on { background:var(--acc); color:#fff; }
+  /* 字幕機 */
+  .panel { border:1px solid var(--line); border-radius:10px; padding:10px; margin-top:8px; }
   .panel .title { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--bad); margin-right:6px; }
   .dot.on { background:var(--ok); }
-  .meta { color:var(--mute); font-size:13px; margin:6px 0; }
-  label { font-size:14px; color:var(--mute); }
-  input[type=number] { width:72px; }
-  input, select { font:inherit; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; }
-  input[type=text] { width:100%; }
-  canvas.preview { display:block; margin-top:8px; max-width:100%; background:#000; border-radius:6px; }
-  .patterns { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .patterns label { display:flex; gap:6px; align-items:center; border:1px solid var(--line); border-radius:8px; padding:10px; color:var(--text); }
-  .result { font-size:14px; margin-top:8px; }
-  .result b { color:var(--warn); }
-  pre#log { white-space:pre-wrap; font-size:12px; color:var(--mute); max-height:240px; overflow:auto; margin:0; }
-  .small { font-size:13px; color:var(--mute); }
+  .bar { height:6px; background:#0d1014; border-radius:3px; overflow:hidden; margin-top:6px; }
+  .bar i { display:block; height:100%; width:0; background:var(--ok); }
+  /* 節目清單 */
+  .prog { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+  .prog:first-child { border-top:0; }
+  .prog .nm { min-width:0; }
+  .prog .nm b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .prog.cur b { color:var(--acc); }
+  details summary { cursor:pointer; color:var(--mute); font-size:14px; }
+  pre#log { white-space:pre-wrap; font-size:12px; color:var(--mute); max-height:220px; overflow:auto; margin:8px 0 0; }
+  footer { text-align:center; padding:10px 0 30px; font-size:13px; }
+  footer a { color:var(--acc); }
 </style>
 </head>
 <body>
 <header>
-  <h1>字幕機連線測試</h1>
-  <p>不經 iPixel，直接用手機藍牙連 LED_BLE_ 開頭的字幕機。只傳測試畫面，不調整亮度、方向等設定。</p>
+  <h1>字幕機看板編輯器</h1>
 </header>
 <main>
-  <div id="support" class="notice bad" hidden>這個瀏覽器不能用藍牙。請用 Android 手機的 Chrome 開這個網址（iPhone 不支援）。</div>
-  <div class="notice">連線前請先把 iPixel App 完全關掉：一台字幕機同時只能連一支手機。</div>
+  <div id="support" class="notice bad" hidden>這個瀏覽器不能用藍牙。可以照常編輯和存節目，但要推送到字幕機，請用 Android 手機的 Chrome 開這個網址。</div>
+  <div id="storeWarn" class="notice bad" hidden></div>
 
-  <section>
-    <h2>1. 連線字幕機</h2>
-    <div class="row">
-      <button id="btnAdd">＋ 連線一台字幕機</button>
-      <button id="btnRe" class="ghost">重新連上之前的字幕機</button>
+  <!-- 預覽 -->
+  <section id="previewWrap">
+    <canvas id="preview"></canvas>
+    <div class="row" style="margin-top:8px">
+      <button id="btnPlay" class="small">▶ 播放整套</button>
+      <label>預覽尺寸 <select id="sizeSel"></select></label>
+      <span id="customSize" hidden><input id="cw" type="number" min="8" max="512" value="64"> × <input id="ch" type="number" min="8" max="128" value="20"></span>
     </div>
-    <p class="small">每按一次「＋」連一台，要連兩台就按兩次。連上後會自動查詢像素尺寸；查不到的請自己填。</p>
+    <div id="stats" class="small" style="margin-top:6px"></div>
+  </section>
+
+  <!-- 節目 -->
+  <section>
+    <h2>節目</h2>
+    <div class="field">
+      <label for="progName">節目名稱</label>
+      <input id="progName" type="text" maxlength="60">
+    </div>
+    <div class="field" style="margin-top:10px">
+      <label>字幕機亮度 <b id="briVal"></b></label>
+      <div class="row"><input id="bri" type="range" min="5" max="100" step="5"><button id="btnBri" class="ghost small">套用到字幕機</button></div>
+      <span class="small">推送節目時也會一起設定這個亮度。白天戶外可以調高，晚上或室內 30–50 比較不刺眼。</span>
+    </div>
+    <div id="screens"></div>
+    <div class="row grow" style="margin-top:10px">
+      <button id="addText" class="ghost">＋ 文字畫面</button>
+      <button id="addImage" class="ghost">＋ 圖片畫面</button>
+    </div>
+    <input id="imgFile" type="file" accept="image/*" hidden>
+  </section>
+
+  <!-- 字幕機 -->
+  <section>
+    <h2>推送到字幕機</h2>
+    <div class="notice">連線前先把 iPixel App 完全關掉：一台字幕機同時只能連一支手機。</div>
+    <div class="row grow">
+      <button id="btnAdd" class="ghost">＋ 連線一台</button>
+      <button id="btnRe" class="ghost">重新連上之前的</button>
+    </div>
     <div id="panels"></div>
+    <div class="row grow" style="margin-top:10px">
+      <button id="btnPush">推送節目到全部字幕機</button>
+    </div>
+    <label class="row" style="margin-top:8px"><input id="fast" type="checkbox"> 快速傳送（節目很長時用；傳送失敗就關掉）</label>
+    <div id="pushResult" class="small" style="margin-top:6px"></div>
+    <p class="small">整套節目會做成一個動畫送上去，字幕機會自己一直重播，送完手機就可以離開。</p>
+  </section>
+
+  <!-- 我的節目 -->
+  <section>
+    <h2>我的節目 <button id="btnNew" class="ghost small">＋ 新節目</button></h2>
+    <div id="progList"></div>
+    <div class="row grow" style="margin-top:10px">
+      <button id="btnExport" class="ghost small">下載節目檔</button>
+      <button id="btnCopyJson" class="ghost small">複製節目文字</button>
+      <button id="btnImport" class="ghost small">開啟節目檔</button>
+    </div>
+    <input id="importFile" type="file" accept=".json,application/json,text/plain" hidden>
+    <details style="margin-top:10px">
+      <summary>貼上節目（從 Jump 或 Sunny 拿到的內容，或一行打一句話）</summary>
+      <textarea id="pasteBox" placeholder="貼上節目檔內容（{ ... }），或直接一行打一個畫面，例如：&#10;真田騎士&#10;安全帽全館8折&#10;歡迎試戴"></textarea>
+      <div class="row grow" style="margin-top:6px"><button id="btnPaste" class="small">匯入成新節目</button></div>
+    </details>
+    <p class="small">節目自動存在這支手機的 Chrome 裡。清除瀏覽器資料會不見，重要的節目記得下載節目檔備份。</p>
   </section>
 
   <section>
-    <h2>2. 選測試畫面</h2>
-    <div class="patterns">
-      <label><input type="radio" name="pat" value="frame" checked> 外框（檢查尺寸）</label>
-      <label><input type="radio" name="pat" value="eye"> 眼睛（檢查鏡像）</label>
-      <label><input type="radio" name="pat" value="arrow"> 箭頭（檢查方向）</label>
-      <label><input type="radio" name="pat" value="text"> 自訂文字</label>
-    </div>
-    <div id="textOpts" style="margin-top:10px" hidden>
-      <input id="txt" type="text" value="真田騎士" maxlength="20">
-      <div class="row" style="margin-top:8px">
-        <label>文字顏色 <input id="txtColor" type="color" value="#ffcc00"></label>
-        <label>背景 <input id="bgColor" type="color" value="#000000"></label>
-      </div>
-      <p class="small">這版文字是靜止的；捲動效果之後做正式 App 時再加。</p>
-    </div>
-    <p class="small">外框測試：四邊應該剛好各有一圈紅色，右下角有白點。如果邊被切掉或沒填滿，代表尺寸不對。</p>
+    <details>
+      <summary>連線紀錄</summary>
+      <pre id="log"></pre>
+      <div class="row" style="margin-top:8px"><button id="btnCopyLog" class="ghost small">複製紀錄</button></div>
+    </details>
   </section>
 
-  <section>
-    <h2>3. 傳送</h2>
-    <div class="row">
-      <button id="btnAll">全部同時傳送</button>
-      <button id="btnSeq" class="ghost">一台一台傳送</button>
-    </div>
-    <div id="result" class="result"></div>
-  </section>
-
-  <section>
-    <h2>紀錄</h2>
-    <pre id="log"></pre>
-    <div class="row" style="margin-top:8px"><button id="btnCopy" class="ghost">複製紀錄</button></div>
-  </section>
+  <footer>
+    <a href="test.html">連線測試頁</a>　·　<a href="https://github.com/kuohankp-source/led-marquee/blob/main/FORMAT.md">節目檔格式說明</a>
+  </footer>
 </main>
 
 <script type="module">
-import { Panel, NAME_PREFIX, OPTIONAL_SERVICES, encodePNG } from './protocol.js';
+import { Panel, NAME_PREFIX, OPTIONAL_SERVICES, encodePNG, cmdBrightness } from './protocol.js';
+import { encodeGIF } from './gif.js';
+import {
+  LED_COLORS, SPEEDS, defaultScreen, newProgram, normalizeProgram, programFromLines,
+  renderProgram, renderScreen, loadImages, shrinkImageFile, capacity, fitStatic, totalSeconds, newId,
+} from './render.js';
 
-const $ = (s) => document.querySelector(s);
+const $ = (s, el = document) => el.querySelector(s);
 const logEl = $('#log');
 function log(m) {
   const t = new Date().toLocaleTimeString('zh-TW', { hour12: false });
@@ -104,152 +177,500 @@ function log(m) {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-const store = {
-  get(name) { try { return JSON.parse(localStorage.getItem('ledtest:' + name)) || {}; } catch { return {}; } },
-  set(name, v) { try { localStorage.setItem('ledtest:' + name, JSON.stringify(v)); } catch {} },
+// ---------- 儲存 ----------
+const LS_PROGS = 'ledsign:programs', LS_CUR = 'ledsign:current', LS_PREV = 'ledsign:previewSize';
+function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
+function lsSet(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); $('#storeWarn').hidden = true; return true; }
+  catch {
+    $('#storeWarn').textContent = '手機裡的儲存空間滿了，這次的修改沒存到。請先下載節目檔備份，再刪掉用不到的舊節目（尤其是有圖片的）。';
+    $('#storeWarn').hidden = false; return false;
+  }
+}
+const panelProfile = {
+  get(name) { return lsGet('ledtest:' + name, {}); },
+  set(name, v) { lsSet('ledtest:' + name, v); },
 };
 
-const panels = []; // { panel, el, opts:{w,h,transform} }
-
-if (!navigator.bluetooth) {
-  $('#support').hidden = false;
-  ['#btnAdd', '#btnRe', '#btnAll', '#btnSeq'].forEach((s) => ($(s).disabled = true));
-}
-
-// ---------- 畫面 ----------
-function pattern() { return document.querySelector('input[name=pat]:checked').value; }
-
-function drawBinaryText(ctx, w, h, text, color, bg) {
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-  const t = document.createElement('canvas'); t.width = w; t.height = h;
-  const c = t.getContext('2d');
-  c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
-  let size = Math.floor(h * 0.95);
-  const font = (s) => `bold ${s}px "Noto Sans TC","PingFang TC",sans-serif`;
-  c.font = font(size);
-  while (size > 6 && c.measureText(text).width > w - 2) { size--; c.font = font(size); }
-  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(text, w / 2, h / 2 + 1);
-  const src = c.getImageData(0, 0, w, h).data;
-  const out = ctx.getImageData(0, 0, w, h);
-  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  for (let i = 0; i < src.length; i += 4) {
-    if (src[i] > 110) { out.data[i] = rgb[0]; out.data[i + 1] = rgb[1]; out.data[i + 2] = rgb[2]; }
+let progs = lsGet(LS_PROGS, []);
+let cur = null; // { id, name, updatedAt, program }
+function openProgram(id) {
+  cur = progs.find((p) => p.id === id) || progs[0] || null;
+  if (!cur) {
+    cur = { id: newId(), updatedAt: Date.now(), program: newProgram('第一個節目') };
+    progs.unshift(cur); saveAll();
   }
-  ctx.putImageData(out, 0, 0);
+  lsSet(LS_CUR, cur.id);
+  openScreen = null;
+  renderEditor();
+}
+function saveAll() { lsSet(LS_PROGS, progs); }
+let saveTimer = null;
+function touch() {
+  cur.updatedAt = Date.now();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { saveAll(); renderProgList(); }, 400);
+  scheduleRefresh();
+}
+function addProgram(program, open = true) {
+  const entry = { id: newId(), updatedAt: Date.now(), program };
+  progs.unshift(entry); saveAll();
+  if (open) openProgram(entry.id);
+  return entry;
 }
 
-function drawPattern(ctx, w, h, pat) {
-  ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
-  if (pat === 'frame') {
-    ctx.fillStyle = '#ff2a2a';
-    ctx.fillRect(0, 0, w, 1); ctx.fillRect(0, h - 1, w, 1); ctx.fillRect(0, 0, 1, h); ctx.fillRect(w - 1, 0, 1, h);
-    ctx.fillStyle = '#2aff6a';
-    const n = Math.max(w, h);
-    for (let i = 0; i < n; i++) ctx.fillRect(Math.round(i * (w - 1) / (n - 1)), Math.round(i * (h - 1) / (n - 1)), 1, 1);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(w - 2, h - 2, 1, 1);
-    // 左上角藍點，翻轉時看得出來
-    ctx.fillStyle = '#3b8cff'; ctx.fillRect(1, 1, 2, 2);
-  } else if (pat === 'eye') {
-    const cx = w / 2, cy = h / 2, rx = w * 0.46, ry = h * 0.42;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-    const pr = Math.min(rx, ry) * 0.8;
-    const px = cx + rx * 0.45;
-    ctx.fillStyle = '#1e7bff';
-    ctx.beginPath(); ctx.arc(px, cy, pr, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#000';
-    ctx.beginPath(); ctx.arc(px, cy, pr * 0.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(Math.round(px - pr * 0.35), Math.round(cy - pr * 0.45), Math.max(1, Math.round(pr * 0.25)), Math.max(1, Math.round(pr * 0.25)));
-  } else if (pat === 'arrow') {
-    const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#00e0ff'); g.addColorStop(1, '#ff3df2');
-    ctx.fillStyle = g;
-    const mid = h / 2, shaft = Math.max(2, Math.round(h * 0.3)), head = Math.min(w * 0.35, h * 1.2);
-    ctx.fillRect(Math.round(w * 0.08), Math.round(mid - shaft / 2), Math.round(w * 0.92 - head - w * 0.08 + 1), shaft);
-    ctx.beginPath(); ctx.moveTo(w * 0.92 - head, h * 0.08); ctx.lineTo(w * 0.92, mid); ctx.lineTo(w * 0.92 - head, h * 0.92); ctx.closePath(); ctx.fill();
-  } else if (pat === 'text') {
-    drawBinaryText(ctx, w, h, $('#txt').value || ' ', $('#txtColor').value, $('#bgColor').value);
+// ---------- 預覽尺寸 ----------
+const images = new Map();
+function knownSizes() {
+  const set = new Map([['64x20', '64 × 20（家裡兩台）']]);
+  for (const p of panels) if (p.opts.w && p.opts.h) set.set(`${p.opts.w}x${p.opts.h}`, `${p.opts.w} × ${p.opts.h}（${p.panel.name}）`);
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k.startsWith('ledtest:')) continue;
+    const v = lsGet(k, {});
+    if (v.w && v.h && !set.has(`${v.w}x${v.h}`)) set.set(`${v.w}x${v.h}`, `${v.w} × ${v.h}（${k.slice(8)}）`);
   }
+  return set;
 }
-
-/** 依這台的尺寸和處理方式畫出要送的畫面，回傳 RGBA */
-function render(opts) {
-  const { w, h, transform } = opts;
-  const base = document.createElement('canvas'); base.width = w; base.height = h;
-  drawPattern(base.getContext('2d'), w, h, pattern());
-  const out = document.createElement('canvas'); out.width = w; out.height = h;
-  const c = out.getContext('2d');
-  c.imageSmoothingEnabled = false;
-  if (transform === 'mirror') { c.translate(w, 0); c.scale(-1, 1); }
-  else if (transform === 'flipv') { c.translate(0, h); c.scale(1, -1); }
-  else if (transform === 'rot180') { c.translate(w, h); c.scale(-1, -1); }
-  c.drawImage(base, 0, 0);
-  return c.getImageData(0, 0, w, h).data;
+function fillSizeSelect() {
+  const sel = $('#sizeSel');
+  const keep = sel.value || lsGet(LS_PREV, '64x20');
+  sel.innerHTML = '';
+  for (const [v, label] of knownSizes()) sel.add(new Option(label, v));
+  sel.add(new Option('自訂尺寸', 'custom'));
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '64x20';
+  $('#customSize').hidden = sel.value !== 'custom';
 }
+function previewSize() {
+  const v = $('#sizeSel').value;
+  if (v === 'custom') return [Math.max(8, parseInt($('#cw').value, 10) || 64), Math.max(8, parseInt($('#ch').value, 10) || 20)];
+  const [w, h] = (v || '64x20').split('x').map(Number);
+  return [w, h];
+}
+$('#sizeSel').addEventListener('change', () => {
+  $('#customSize').hidden = $('#sizeSel').value !== 'custom';
+  lsSet(LS_PREV, $('#sizeSel').value);
+  renderScreensList(); scheduleRefresh();
+});
+['#cw', '#ch'].forEach((s) => $(s).addEventListener('change', () => { renderScreensList(); scheduleRefresh(); }));
 
-function drawPreview(canvas, rgba, w, h) {
-  const cell = Math.max(3, Math.min(10, Math.floor(660 / w)));
+// ---------- LED 模擬預覽 ----------
+const pv = $('#preview');
+function drawLed(canvas, data, w, h, cellMax = 14, cssWidth = null) {
+  const width = cssWidth || canvas.clientWidth || 320;
+  const cell = Math.max(2, Math.min(cellMax, Math.floor((width * (window.devicePixelRatio || 1)) / w)));
   canvas.width = w * cell; canvas.height = h * cell;
   const c = canvas.getContext('2d');
   c.fillStyle = '#000'; c.fillRect(0, 0, canvas.width, canvas.height);
+  const bri = canvas === pv ? 0.45 + 0.55 * ((cur?.program.brightness ?? 60) / 100) : 1;
+  const r0 = cell * 0.42;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (y * w + x) * 4;
-    const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-    c.fillStyle = (r | g | b) ? `rgb(${r},${g},${b})` : '#161a1f';
-    c.beginPath(); c.arc(x * cell + cell / 2, y * cell + cell / 2, cell * 0.38, 0, Math.PI * 2); c.fill();
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    if (r | g | b) c.fillStyle = `rgb(${Math.round(r * bri)},${Math.round(g * bri)},${Math.round(b * bri)})`;
+    else c.fillStyle = '#16191e';
+    if (cell >= 4) { c.beginPath(); c.arc(x * cell + cell / 2, y * cell + cell / 2, r0, 0, Math.PI * 2); c.fill(); }
+    else c.fillRect(x * cell, y * cell, cell, cell);
   }
 }
 
-function refreshPreviews() {
-  for (const p of panels) {
-    if (!p.opts.w || !p.opts.h) continue;
-    drawPreview(p.el.querySelector('canvas'), render(p.opts), p.opts.w, p.opts.h);
-  }
+let play = null; // { frames, i, timer, w, h }
+function stopPlay() {
+  if (play) clearTimeout(play.timer);
+  play = null;
+  $('#btnPlay').textContent = '▶ 播放整套';
+}
+function startPlay(frames, w, h, label) {
+  stopPlay();
+  if (!frames.length) return;
+  play = { frames, i: 0, w, h };
+  $('#btnPlay').textContent = '■ 停止';
+  const step = () => {
+    if (!play) return;
+    const f = play.frames[play.i];
+    drawLed(pv, f.data, w, h);
+    play.i = (play.i + 1) % play.frames.length;
+    play.timer = setTimeout(step, f.delay * 10);
+  };
+  step();
+  if (label) log(label);
+}
+$('#btnPlay').addEventListener('click', async () => {
+  if (play) { stopPlay(); return; }
+  await loadImages(cur.program, images);
+  const [w, h] = previewSize();
+  startPlay(renderProgram(cur.program, w, h, images), w, h);
+});
+function showScreenStill(scr) {
+  stopPlay();
+  const [w, h] = previewSize();
+  const fr = renderProgram({ screens: [scr] }, w, h, images);
+  if (fr.length > 1 && scr.mode !== 'blink') startPlay(fr, w, h); // 捲動的畫面直接播
+  else drawLed(pv, fr[0].data, w, h);
 }
 
-// ---------- 每台字幕機的卡片 ----------
+// ---------- 統計 ----------
+let refreshTimer = null;
+function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshStats, 500); }
+async function refreshStats() {
+  await loadImages(cur.program, images);
+  const [w, h] = previewSize();
+  const frames = renderProgram(cur.program, w, h, images);
+  let size;
+  if (frames.length === 1) size = (await encodePNG(frames[0].data, w, h)).length;
+  else size = encodeGIF(frames, w, h).length;
+  const kb = (size / 1024).toFixed(1);
+  const cap = capacity(w, h), capM = capacity(w, h, 'medium');
+  let html = `整套約 <b>${totalSeconds(frames).toFixed(1)} 秒</b>一輪，${frames.length} 格畫面，檔案約 ${kb} KB。<br>${w}×${h} 靜止時大字放 <b>${cap} 個字</b>、中字放 <b>${capM} 個字</b>（大字多一兩個字會自動縮小），再長就捲動。`;
+  if (size > 150 * 1024) html += `<br><span class="warn">檔案偏大，傳送會比較久，字幕機也可能放不下。可以縮短捲動的句子、減少重複次數，或拆成兩個節目。</span>`;
+  $('#stats').innerHTML = html;
+  if (!play && !openScreen) drawLed(pv, frames[0].data, w, h);
+}
+
+// ---------- 節目編輯 ----------
+let openScreen = null;
+function renderEditor() {
+  stopPlay();
+  const p = cur.program;
+  $('#progName').value = p.name;
+  if (p.brightness == null) p.brightness = 60;
+  $('#bri').value = p.brightness; $('#briVal').textContent = p.brightness;
+  renderScreensList();
+  renderProgList();
+  scheduleRefresh();
+}
+$('#progName').addEventListener('input', () => { cur.program.name = $('#progName').value || '未命名節目'; touch(); });
+$('#bri').addEventListener('input', () => { cur.program.brightness = +$('#bri').value; $('#briVal').textContent = $('#bri').value; touch(); });
+$('#btnBri').addEventListener('click', () => applyBrightness());
+
+const MODE_LABEL = { auto: '自動', static: '靜止', scroll: '捲動', blink: '閃爍' };
+const SIZE_LABEL = { large: '大', medium: '中', small: '小' };
+const WEIGHT_LABEL = { thin: '細', normal: '一般', bold: '粗' };
+const FIT_LABEL = { contain: '完整放進來', cover: '填滿（裁邊）', stretch: '拉伸填滿' };
+const BG_COLORS = [['黑', '#000000'], ['深紅', '#400000'], ['深藍', '#000a40'], ['深綠', '#002a10'], ['紅', '#ff0000'], ['黃', '#ffd000'], ['白', '#ffffff']];
+
+function summary(scr) {
+  const how = scr.mode === 'scroll' ? `捲動・${SPEEDS[scr.speed].label}速${scr.repeat > 1 ? `・${scr.repeat} 次` : ''}`
+    : scr.mode === 'auto' ? `自動・${scr.seconds} 秒`
+    : `${MODE_LABEL[scr.mode]}・${scr.seconds} 秒`;
+  return { title: scr.type === 'text' ? (scr.text || '（空白）') : '圖片', how };
+}
+
+function renderScreensList() {
+  const box = $('#screens');
+  box.innerHTML = '';
+  const [w, h] = previewSize();
+  cur.program.screens.forEach((scr, idx) => box.appendChild(screenCard(scr, idx, w, h)));
+}
+
+function updateCardHead(card, scr, idx, w, h) {
+  const s = summary(scr);
+  $('.no', card).textContent = idx + 1;
+  $('.sum b', card).textContent = s.title;
+  let extra = '';
+  if (scr.type === 'text' && scr.mode !== 'scroll') {
+    const fit = fitStatic(scr, w, h);
+    if (!fit) extra = scr.mode === 'blink' ? '・字太多會被切掉' : '・放不下，會改成捲動';
+    else if (fit.shrunk) extra = '・字有自動縮小';
+  }
+  if (scr.type === 'image' && !scr.src) extra = '・還沒選圖片';
+  $('.sum span', card).textContent = s.how + extra;
+  const f = renderScreen(scr, w, h, images).frames;
+  const still = (scr.mode === 'blink' ? f[0] : f[Math.min(f.length - 1, Math.floor(f.length / 3))]).canvas;
+  drawLed($('canvas', card), still.getContext('2d').getImageData(0, 0, w, h).data, w, h, 3, 96);
+}
+
+function seg(options, value, onPick) {
+  const el = document.createElement('div');
+  el.className = 'seg';
+  for (const [v, label] of options) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.dataset.v = v;
+    if (v === value) b.classList.add('on');
+    b.addEventListener('click', () => {
+      el.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      onPick(v);
+    });
+    el.appendChild(b);
+  }
+  return el;
+}
+
+function colorField(label, value, palette, onPick) {
+  const f = document.createElement('div');
+  f.className = 'field';
+  const l = document.createElement('label'); l.textContent = label; f.appendChild(l);
+  const row = document.createElement('div'); row.className = 'swatches';
+  const input = document.createElement('input'); input.type = 'color'; input.value = value;
+  const mark = () => row.querySelectorAll('.sw').forEach((b) => b.classList.toggle('on', b.dataset.c === input.value.toLowerCase()));
+  for (const [name, c] of palette) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw'; b.style.background = c; b.title = name; b.dataset.c = c;
+    b.addEventListener('click', () => { input.value = c; mark(); onPick(c); });
+    row.appendChild(b);
+  }
+  input.addEventListener('input', () => { mark(); onPick(input.value.toLowerCase()); });
+  row.appendChild(input);
+  f.appendChild(row);
+  mark();
+  return f;
+}
+
+function field(label, child, hint) {
+  const f = document.createElement('div'); f.className = 'field';
+  const l = document.createElement('label'); l.textContent = label; f.appendChild(l);
+  f.appendChild(child);
+  if (hint) { const s = document.createElement('span'); s.className = 'small'; s.textContent = hint; f.appendChild(s); }
+  return f;
+}
+
+function numInput(value, min, max, step, onChange) {
+  const i = document.createElement('input'); i.type = 'number'; i.min = min; i.max = max; i.step = step; i.value = value;
+  i.addEventListener('input', () => { const v = parseFloat(i.value); if (Number.isFinite(v) && v >= min && v <= max) onChange(v); });
+  return i;
+}
+
+function screenCard(scr, idx, w, h) {
+  const card = document.createElement('div');
+  card.className = 'scr' + (openScreen === scr.id ? ' open' : '');
+  card.innerHTML = `
+    <div class="scr-head">
+      <div class="no"></div><canvas></canvas>
+      <div class="sum"><b></b><span></span></div>
+      <div class="mv"><button class="ghost up" type="button">▲</button><button class="ghost down" type="button">▼</button></div>
+    </div>`;
+  const head = $('.scr-head', card);
+  updateCardHead(card, scr, idx, w, h);
+  const refreshHead = () => {
+    const [ww, hh] = previewSize();
+    updateCardHead(card, scr, cur.program.screens.indexOf(scr), ww, hh);
+  };
+  head.addEventListener('click', (e) => {
+    if (e.target.closest('.mv')) return;
+    openScreen = openScreen === scr.id ? null : scr.id;
+    renderScreensList();
+    if (openScreen) showScreenStill(scr);
+  });
+  $('.up', card).addEventListener('click', () => move(scr, -1));
+  $('.down', card).addEventListener('click', () => move(scr, 1));
+  if (openScreen !== scr.id) return card;
+
+  const body = document.createElement('div'); body.className = 'scr-body';
+  const changed = () => { refreshHead(); showScreenStill(scr); touch(); rebuildTimingFields(); };
+
+  if (scr.type === 'text') {
+    const t = document.createElement('input'); t.type = 'text'; t.maxLength = 200; t.value = scr.text;
+    t.addEventListener('input', () => { scr.text = t.value; refreshHead(); showScreenStill(scr); touch(); });
+    body.appendChild(field('文字', t));
+    body.appendChild(colorField('字的顏色', scr.color, LED_COLORS, (c) => { scr.color = c; changed(); }));
+    body.appendChild(colorField('背景', scr.bg, BG_COLORS, (c) => { scr.bg = c; changed(); }));
+    body.appendChild(field('顯示方式', seg(Object.entries(MODE_LABEL), scr.mode, (v) => { scr.mode = v; changed(); }), '自動：放得下就靜止，放不下就捲動。'));
+  } else {
+    const pickBtn = document.createElement('button'); pickBtn.type = 'button'; pickBtn.className = 'ghost';
+    pickBtn.textContent = scr.src ? '換一張圖片' : '選擇圖片';
+    pickBtn.addEventListener('click', () => pickImage(scr));
+    body.appendChild(field('圖片', pickBtn, '會先縮小再存，字幕機只有幾千顆燈，細節太多的照片看不清楚，簡單的圖示、Logo 效果最好。'));
+    body.appendChild(field('放法', seg(Object.entries(FIT_LABEL), scr.fit, (v) => { scr.fit = v; changed(); })));
+    body.appendChild(colorField('空白處的顏色', scr.bg, BG_COLORS, (c) => { scr.bg = c; changed(); }));
+    body.appendChild(field('顯示方式', seg([['static', '靜止'], ['scroll', '捲動'], ['blink', '閃爍']], scr.mode === 'auto' ? 'static' : scr.mode, (v) => { scr.mode = v; changed(); }), '長條形的橫幅圖選「捲動」，會照字幕機高度縮放後橫向走過去。'));
+  }
+
+  const timing = document.createElement('div'); timing.style.display = 'grid'; timing.style.gap = '10px';
+  body.appendChild(timing);
+  function rebuildTimingFields() {
+    timing.innerHTML = '';
+    if (scr.mode !== 'scroll') {
+      timing.appendChild(field(scr.mode === 'auto' ? '停幾秒（靜止時）' : '停幾秒', numInput(scr.seconds, 0.5, 600, 0.5, (v) => { scr.seconds = v; refreshHead(); touch(); })));
+    }
+    if (scr.mode === 'scroll' || scr.mode === 'auto') {
+      const r = document.createElement('div'); r.className = 'row';
+      r.appendChild(seg(Object.entries(SPEEDS).map(([k, v]) => [k, v.label]), scr.speed, (v) => { scr.speed = v; refreshHead(); showScreenStill(scr); touch(); }));
+      const lab = document.createElement('label'); lab.textContent = '走幾次 ';
+      lab.appendChild(numInput(scr.repeat, 1, 20, 1, (v) => { scr.repeat = Math.round(v); refreshHead(); touch(); }));
+      r.appendChild(lab);
+      timing.appendChild(field(scr.mode === 'auto' ? '捲動速度（放不下時）' : '捲動速度', r));
+    }
+  }
+  rebuildTimingFields();
+
+  if (scr.type === 'text') {
+    const look = document.createElement('div'); look.className = 'row';
+    look.appendChild(seg(Object.entries(SIZE_LABEL), scr.size, (v) => { scr.size = v; changed(); }));
+    look.appendChild(seg(Object.entries(WEIGHT_LABEL), scr.weight, (v) => { scr.weight = v; changed(); }));
+    body.appendChild(field('字的大小、粗細', look, '大字最清楚；字擠在一起看不清時，試試「細」或加一點字距。'));
+    const sp = document.createElement('input'); sp.type = 'range'; sp.min = 0; sp.max = 4; sp.step = 1; sp.value = scr.spacing;
+    sp.addEventListener('input', () => { scr.spacing = +sp.value; changed(); });
+    body.appendChild(field('字距', sp));
+  }
+
+  const acts = document.createElement('div'); acts.className = 'row grow';
+  const bPrev = document.createElement('button'); bPrev.type = 'button'; bPrev.className = 'ghost small'; bPrev.textContent = '▶ 預覽這個畫面';
+  bPrev.addEventListener('click', () => showScreenStill(scr));
+  const bDup = document.createElement('button'); bDup.type = 'button'; bDup.className = 'ghost small'; bDup.textContent = '複製';
+  bDup.addEventListener('click', () => {
+    const copy = { ...structuredClone(scr), id: newId() };
+    cur.program.screens.splice(cur.program.screens.indexOf(scr) + 1, 0, copy);
+    openScreen = copy.id; renderScreensList(); touch();
+  });
+  const bDel = document.createElement('button'); bDel.type = 'button'; bDel.className = 'danger small'; bDel.textContent = '刪除';
+  bDel.addEventListener('click', () => {
+    if (cur.program.screens.length === 1) { alertBox('節目裡至少要有一個畫面。'); return; }
+    if (bDel.dataset.sure !== '1') { bDel.dataset.sure = '1'; bDel.textContent = '再按一次刪除'; setTimeout(() => { bDel.dataset.sure = ''; bDel.textContent = '刪除'; }, 3000); return; }
+    cur.program.screens.splice(cur.program.screens.indexOf(scr), 1);
+    openScreen = null; renderScreensList(); touch();
+  });
+  acts.append(bPrev, bDup, bDel);
+  body.appendChild(acts);
+  card.appendChild(body);
+  return card;
+}
+
+function alertBox(msg) { $('#pushResult').textContent = msg; log(msg); }
+
+function move(scr, d) {
+  const a = cur.program.screens; const i = a.indexOf(scr); const j = i + d;
+  if (j < 0 || j >= a.length) return;
+  [a[i], a[j]] = [a[j], a[i]];
+  renderScreensList(); touch();
+}
+
+let imageTarget = null;
+function pickImage(scr) { imageTarget = scr; $('#imgFile').value = ''; $('#imgFile').click(); }
+$('#imgFile').addEventListener('change', async () => {
+  const f = $('#imgFile').files[0];
+  if (!f || !imageTarget) return;
+  try {
+    imageTarget.src = await shrinkImageFile(f);
+    await loadImages(cur.program, images);
+    openScreen = imageTarget.id;
+    renderScreensList(); showScreenStill(imageTarget); touch();
+  } catch (e) { alertBox(e.message); }
+});
+
+$('#addText').addEventListener('click', () => {
+  const s = defaultScreen('text');
+  cur.program.screens.push(s); openScreen = s.id; renderScreensList(); showScreenStill(s); touch();
+});
+$('#addImage').addEventListener('click', () => {
+  const s = defaultScreen('image');
+  cur.program.screens.push(s); openScreen = s.id; renderScreensList(); touch(); pickImage(s);
+});
+
+// ---------- 我的節目 ----------
+function renderProgList() {
+  const box = $('#progList'); box.innerHTML = '';
+  progs.sort((a, b) => b.updatedAt - a.updatedAt);
+  for (const e of progs) {
+    const row = document.createElement('div'); row.className = 'prog' + (e.id === cur.id ? ' cur' : '');
+    const nm = document.createElement('div'); nm.className = 'nm';
+    const b = document.createElement('b'); b.textContent = e.program.name;
+    const s = document.createElement('span'); s.className = 'small';
+    s.textContent = `${e.program.screens.length} 個畫面・${new Date(e.updatedAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}${e.id === cur.id ? '・編輯中' : ''}`;
+    nm.append(b, s);
+    const acts = document.createElement('div'); acts.className = 'row';
+    if (e.id !== cur.id) {
+      const o = document.createElement('button'); o.className = 'ghost small'; o.textContent = '開啟';
+      o.addEventListener('click', () => openProgram(e.id)); acts.appendChild(o);
+    }
+    const d = document.createElement('button'); d.className = 'ghost small'; d.textContent = '另存一份';
+    d.addEventListener('click', () => { const p = structuredClone(e.program); p.name += '（副本）'; addProgram(p); });
+    acts.appendChild(d);
+    const x = document.createElement('button'); x.className = 'danger small'; x.textContent = '刪除';
+    x.addEventListener('click', () => {
+      if (x.dataset.sure !== '1') { x.dataset.sure = '1'; x.textContent = '確定刪除？'; setTimeout(() => { x.dataset.sure = ''; x.textContent = '刪除'; }, 3000); return; }
+      progs = progs.filter((p) => p.id !== e.id); saveAll();
+      if (e.id === cur.id) openProgram(progs[0]?.id); else renderProgList();
+    });
+    acts.appendChild(x);
+    row.append(nm, acts); box.appendChild(row);
+  }
+}
+$('#btnNew').addEventListener('click', () => addProgram(newProgram('新節目')));
+
+function exportText() {
+  const p = { ...cur.program, screens: cur.program.screens.map(({ id, ...rest }) => rest) };
+  return JSON.stringify(p, null, 2);
+}
+$('#btnExport').addEventListener('click', () => {
+  const blob = new Blob([exportText()], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(cur.program.name || '節目').replace(/[\\/:*?"<>|]/g, '_')}.led.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  log(`已下載節目檔「${cur.program.name}」`);
+});
+$('#btnCopyJson').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(exportText()); alertBox('節目文字已複製，可以貼給 Jump 或 Sunny 修改。'); }
+  catch { alertBox('無法複製，請改用「下載節目檔」。'); }
+});
+$('#btnImport').addEventListener('click', () => { $('#importFile').value = ''; $('#importFile').click(); });
+$('#importFile').addEventListener('change', async () => {
+  const f = $('#importFile').files[0]; if (!f) return;
+  try { importText(await f.text()); } catch (e) { alertBox(`開啟失敗：${e.message}`); }
+});
+$('#btnPaste').addEventListener('click', () => {
+  try { importText($('#pasteBox').value); $('#pasteBox').value = ''; }
+  catch (e) { alertBox(`匯入失敗：${e.message}`); }
+});
+
+function importText(text) {
+  let t = text.trim();
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fence) t = fence[1].trim();
+  let programs = [];
+  if (t.startsWith('{') || t.startsWith('[')) {
+    const obj = JSON.parse(t);
+    // 一個檔案可以放一個節目，或 { "programs": [ ... ] } 好幾個節目
+    if (obj && Array.isArray(obj.programs)) programs = obj.programs.map(normalizeProgram);
+    else programs = [normalizeProgram(obj)];
+  } else {
+    programs = [normalizeProgram(programFromLines(t))];
+  }
+  programs.forEach((p, i) => { if (p.brightness == null) p.brightness = 60; addProgram(p, i === programs.length - 1); });
+  alertBox(`匯入了 ${programs.length} 個節目：${programs.map((p) => p.name).join('、')}`);
+}
+
+// ---------- 字幕機 ----------
+const panels = []; // { panel, el, opts:{w,h,transform} }
+if (!navigator.bluetooth) {
+  $('#support').hidden = false;
+  ['#btnAdd', '#btnRe', '#btnPush', '#btnBri'].forEach((s) => ($(s).disabled = true));
+}
+
 function addPanelCard(panel) {
-  const saved = store.get(panel.name);
+  const saved = panelProfile.get(panel.name);
   const opts = {
     w: saved.w || panel.width || '',
     h: saved.h || panel.height || '',
-    transform: saved.transform || (panels.length === 1 ? 'mirror' : 'none'),
+    transform: saved.transform || 'none',
   };
   const el = document.createElement('div');
   el.className = 'panel';
   el.innerHTML = `
-    <div class="title"><div><span class="dot on"></span><b></b></div><button class="ghost btnDis">中斷</button></div>
-    <div class="meta"></div>
-    <div class="row">
+    <div class="title"><div><span class="dot on"></span><b></b></div><button class="ghost small btnDis">中斷</button></div>
+    <div class="row" style="margin-top:6px">
       <label>寬 <input type="number" class="w" min="1" max="512"></label>
       <label>高 <input type="number" class="h" min="1" max="128"></label>
       <label>畫面 <select class="tf">
-        <option value="none">原圖</option>
-        <option value="mirror">左右鏡像</option>
-        <option value="flipv">上下翻轉</option>
-        <option value="rot180">轉 180 度</option>
+        <option value="none">原圖</option><option value="mirror">左右鏡像</option>
+        <option value="flipv">上下翻轉</option><option value="rot180">轉 180 度</option>
       </select></label>
     </div>
-    <canvas class="preview"></canvas>
-    <div class="meta time"></div>`;
-  el.querySelector('b').textContent = panel.name;
-  const meta = el.querySelector('.meta');
-  meta.textContent = panel.typeCode != null
-    ? `型號代碼 ${panel.typeCode}${panel.width ? `（自動判斷 ${panel.width}×${panel.height}）` : '（對照表沒有，請填尺寸）'}${panel.firmware ? `　韌體 ${panel.firmware}` : ''}`
-    : '沒查到型號，請自己填寬和高';
-  const wI = el.querySelector('.w'), hI = el.querySelector('.h'), tf = el.querySelector('.tf');
+    <div class="small st"></div>
+    <div class="bar"><i></i></div>`;
+  $('b', el).textContent = panel.name;
+  $('.st', el).textContent = panel.width ? `自動判斷 ${panel.width}×${panel.height}` : '沒查到尺寸，請自己填寬和高';
+  const wI = $('.w', el), hI = $('.h', el), tf = $('.tf', el);
   wI.value = opts.w; hI.value = opts.h; tf.value = opts.transform;
   const save = () => {
     opts.w = parseInt(wI.value, 10) || 0; opts.h = parseInt(hI.value, 10) || 0; opts.transform = tf.value;
-    store.set(panel.name, { w: opts.w, h: opts.h, transform: opts.transform });
-    refreshPreviews();
+    panelProfile.set(panel.name, { w: opts.w, h: opts.h, transform: opts.transform });
+    fillSizeSelect();
   };
   wI.addEventListener('change', save); hI.addEventListener('change', save); tf.addEventListener('change', save);
-  el.querySelector('.btnDis').addEventListener('click', () => panel.disconnect());
-  panel.onDisconnect = () => { el.querySelector('.dot').classList.remove('on'); };
+  $('.btnDis', el).addEventListener('click', () => panel.disconnect());
+  panel.onDisconnect = () => { $('.dot', el).classList.remove('on'); };
   $('#panels').appendChild(el);
   const entry = { panel, el, opts };
   panels.push(entry);
@@ -262,81 +683,73 @@ async function attach(device) {
   const old = panels.findIndex((p) => p.panel.device.id === device.id);
   if (old >= 0) { panels[old].el.remove(); panels.splice(old, 1); }
   const panel = new Panel(device, log);
-  try {
-    await panel.connect();
-    addPanelCard(panel);
-  } catch (e) {
-    log(`[${device.name}] 連線失敗：${e.message}`);
-    panel.disconnect();
-  }
+  try { await panel.connect(); addPanelCard(panel); }
+  catch (e) { log(`[${device.name}] 連線失敗：${e.message}`); alertBox(`${device.name} 連線失敗：${e.message}`); panel.disconnect(); }
 }
-
 $('#btnAdd').addEventListener('click', async () => {
   try {
     const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: NAME_PREFIX }], optionalServices: OPTIONAL_SERVICES });
     await attach(device);
-  } catch (e) {
-    if (e.name !== 'NotFoundError') log(`選擇裝置失敗：${e.message}`);
-  }
+  } catch (e) { if (e.name !== 'NotFoundError') log(`選擇裝置失敗：${e.message}`); }
 });
-
 $('#btnRe').addEventListener('click', async () => {
-  if (!navigator.bluetooth.getDevices) { log('這個 Chrome 版本不支援自動重新連線，請用「＋ 連線一台字幕機」'); return; }
+  if (!navigator.bluetooth.getDevices) { alertBox('這個 Chrome 版本不支援自動重新連線，請用「＋ 連線一台」。'); return; }
   const list = (await navigator.bluetooth.getDevices()).filter((d) => (d.name || '').startsWith(NAME_PREFIX));
-  if (!list.length) { log('沒有之前連過的字幕機，請用「＋ 連線一台字幕機」'); return; }
+  if (!list.length) { alertBox('沒有之前連過的字幕機，請用「＋ 連線一台」。'); return; }
   log(`找到 ${list.length} 台之前連過的字幕機，嘗試連線…`);
   await Promise.all(list.map((d) => attach(d)));
 });
 
-// ---------- 傳送 ----------
-async function sendTo(entry) {
-  const { panel, opts, el } = entry;
-  if (!panel.connected) throw new Error('沒有連線');
-  if (!opts.w || !opts.h) throw new Error('還沒填尺寸');
-  const png = await encodePNG(render(opts), opts.w, opts.h);
-  const ms = await panel.sendFile(png, 'png', 0);
-  el.querySelector('.time').textContent = `上次傳送：${png.length} bytes，${Math.round(ms)} 毫秒`;
-  return { name: panel.name, ms, end: performance.now() };
-}
-
-async function run(parallel) {
+async function applyBrightness() {
   const live = panels.filter((p) => p.panel.connected);
-  if (!live.length) { $('#result').textContent = '還沒有連上任何字幕機。'; return; }
-  $('#btnAll').disabled = $('#btnSeq').disabled = true;
-  $('#result').textContent = '傳送中…';
-  const t0 = performance.now();
-  const results = [];
-  const one = async (e) => {
-    try { results.push(await sendTo(e)); }
-    catch (err) { log(`[${e.panel.name}] 傳送失敗：${err.message}`); results.push({ name: e.panel.name, error: err.message }); }
-  };
-  if (parallel) await Promise.all(live.map(one));
-  else for (const e of live) await one(e);
-  const ok = results.filter((r) => !r.error);
-  let html = results.map((r) => r.error ? `${r.name}：失敗（${r.error}）` : `${r.name}：${Math.round(r.end - t0)} 毫秒完成`).join('<br>');
-  if (ok.length >= 2) {
-    const ends = ok.map((r) => r.end);
-    html += `<br>兩台完成時間相差 <b>${Math.round(Math.max(...ends) - Math.min(...ends))} 毫秒</b>`;
-  }
-  $('#result').innerHTML = html;
-  log(`${parallel ? '同時' : '依序'}傳送結束：${results.map((r) => r.error ? `${r.name} 失敗` : `${r.name} ${Math.round(r.end - t0)}ms`).join('、')}`);
-  $('#btnAll').disabled = $('#btnSeq').disabled = false;
+  if (!live.length) { alertBox('還沒有連上任何字幕機。'); return; }
+  const lv = cur.program.brightness;
+  await Promise.all(live.map((p) => p.panel.sendCommand(cmdBrightness(lv)).catch((e) => log(`[${p.panel.name}] 亮度設定失敗：${e.message}`))));
+  alertBox(`已把亮度設成 ${lv}。`);
 }
 
-$('#btnAll').addEventListener('click', () => run(true));
-$('#btnSeq').addEventListener('click', () => run(false));
+$('#btnPush').addEventListener('click', async () => {
+  const live = panels.filter((p) => p.panel.connected);
+  if (!live.length) { alertBox('還沒有連上任何字幕機。先按「＋ 連線一台」。'); return; }
+  $('#btnPush').disabled = true;
+  stopPlay();
+  await loadImages(cur.program, images);
+  const t0 = performance.now();
+  const results = await Promise.all(live.map(async (entry) => {
+    const { panel, opts, el } = entry;
+    const bar = $('.bar i', el), st = $('.st', el);
+    try {
+      if (!opts.w || !opts.h) throw new Error('還沒填尺寸');
+      st.textContent = '製作畫面中…';
+      const frames = renderProgram(cur.program, opts.w, opts.h, images, { transform: opts.transform });
+      const single = frames.length === 1;
+      const bytes = single ? await encodePNG(frames[0].data, opts.w, opts.h) : encodeGIF(frames, opts.w, opts.h);
+      if (cur.program.brightness) await panel.sendCommand(cmdBrightness(cur.program.brightness));
+      panel.fast = $('#fast').checked;
+      st.textContent = `傳送中（${(bytes.length / 1024).toFixed(1)} KB）…`;
+      const ms = await panel.sendFile(bytes, single ? 'png' : 'gif', 0, (a, b) => { bar.style.width = `${Math.round((a / b) * 100)}%`; });
+      st.textContent = `已送出「${cur.program.name}」：${frames.length} 格，${(bytes.length / 1024).toFixed(1)} KB，${(ms / 1000).toFixed(1)} 秒`;
+      return { name: panel.name, ok: true };
+    } catch (e) {
+      st.textContent = `傳送失敗：${e.message}`;
+      log(`[${panel.name}] 傳送失敗：${e.message}`);
+      return { name: panel.name, ok: false, err: e.message };
+    }
+  }));
+  const okN = results.filter((r) => r.ok).length;
+  alertBox(`${okN}/${results.length} 台送出完成（${((performance.now() - t0) / 1000).toFixed(1)} 秒）。${okN < results.length ? '失敗的可以再推送一次，或關掉「快速傳送」再試。' : ''}`);
+  $('#btnPush').disabled = false;
+});
 
-document.querySelectorAll('input[name=pat]').forEach((r) => r.addEventListener('change', () => {
-  $('#textOpts').hidden = pattern() !== 'text';
-  refreshPreviews();
-}));
-['#txt', '#txtColor', '#bgColor'].forEach((s) => $(s).addEventListener('input', refreshPreviews));
-
-$('#btnCopy').addEventListener('click', async () => {
+$('#btnCopyLog').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(logEl.textContent); log('紀錄已複製'); } catch { log('無法複製，請長按紀錄文字自行選取'); }
 });
 
-log('頁面就緒。先關掉 iPixel，再按「＋ 連線一台字幕機」。');
+// ---------- 開始 ----------
+fillSizeSelect();
+openProgram(lsGet(LS_CUR, null));
+window.addEventListener('resize', () => scheduleRefresh());
+log('頁面就緒。');
 </script>
 </body>
 </html>

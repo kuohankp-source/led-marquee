@@ -112,6 +112,8 @@ export function cmdDeviceInfo(d = new Date()) {
   return new Uint8Array([8, 0, 1, 0x80, d.getHours(), d.getMinutes(), d.getSeconds(), 0]);
 }
 export const cmdFirmware = () => new Uint8Array([4, 0, 5, 0x80]);
+/** 亮度 1–100（字幕機本身的設定，會一直保留） */
+export const cmdBrightness = (level) => new Uint8Array([5, 0, 4, 0x80, Math.max(1, Math.min(100, Math.round(level)))]);
 
 // ---------- 一台字幕機的連線 ----------
 const shortId = (u) => (u.length > 8 ? u.slice(4, 8) : u).toLowerCase();
@@ -130,6 +132,7 @@ export class Panel {
     this._waitFor = null;
     this._queue = Promise.resolve();
     this.onDisconnect = null;
+    this.fast = false; // true = 分包不等逐包回應（較快），每 12KB 仍會等字幕機回覆
     device.addEventListener('gattserverdisconnected', () => {
       this.log('連線中斷');
       if (this.onDisconnect) this.onDisconnect(this);
@@ -187,8 +190,8 @@ export class Panel {
 
   async _write(bytes) {
     const p = this.writeChar.properties;
-    if (p.write) await this.writeChar.writeValueWithResponse(bytes);
-    else { await this.writeChar.writeValueWithoutResponse(bytes); await sleep(20); }
+    if (p.write && !(this.fast && p.writeWithoutResponse)) await this.writeChar.writeValueWithResponse(bytes);
+    else { await this.writeChar.writeValueWithoutResponse(bytes); await sleep(this.fast ? 8 : 20); }
   }
 
   _expect(match, ms) {
@@ -224,19 +227,35 @@ export class Panel {
     });
   }
 
-  /** 傳一個 PNG 或 GIF 檔，回傳花了幾毫秒 */
-  sendFile(fileBytes, kind = 'png', slot = 0) {
+  /** 傳一個 PNG 或 GIF 檔，回傳花了幾毫秒。onProgress(已送 bytes, 總 bytes) */
+  sendFile(fileBytes, kind = 'png', slot = 0, onProgress = null) {
     return this._enqueue(async () => {
       const t0 = performance.now();
       const windows = buildFileWindows(fileBytes, kind, slot);
+      const total = windows.reduce((s, m) => s + m.length, 0);
+      let sent = 0;
       for (let i = 0; i < windows.length; i++) {
-        const ack = this._expectAck(8000);
+        const ack = this._expectAck(10000);
         const msg = windows[i];
-        for (let o = 0; o < msg.length; o += CHUNK) await this._write(msg.subarray(o, o + CHUNK));
+        for (let o = 0; o < msg.length; o += CHUNK) {
+          const part = msg.subarray(o, o + CHUNK);
+          await this._write(part);
+          sent += part.length;
+          if (onProgress) onProgress(sent, total);
+        }
         const r = await ack;
         if (!r) throw new Error(`第 ${i + 1} 段沒有收到字幕機回覆`);
       }
       return performance.now() - t0;
+    });
+  }
+
+  /** 送一個短指令（例如亮度）。字幕機有回覆就回傳 true */
+  sendCommand(bytes) {
+    return this._enqueue(async () => {
+      const ack = this._expectAck(2500);
+      await this._write(bytes);
+      return !!(await ack);
     });
   }
 }
