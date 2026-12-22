@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>字幕機連線測試</title>
+<style>
+  :root { --bg:#111418; --card:#1b2027; --line:#2c333d; --text:#e8ecf1; --mute:#9aa4b1; --acc:#3ba7ff; --ok:#3ccf7a; --bad:#ff6b6b; --warn:#ffc04d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Noto Sans TC", "PingFang TC", sans-serif; background:var(--bg); color:var(--text); font-size:16px; }
+  header { padding:16px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:20px; }
+  header p { margin:6px 0 0; color:var(--mute); font-size:14px; }
+  main { padding:12px; max-width:720px; margin:0 auto; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  button { font:inherit; border:0; border-radius:10px; padding:12px 14px; background:var(--acc); color:#fff; font-weight:600; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); font-weight:500; }
+  button:disabled { opacity:.45; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .row > button { flex:1 1 auto; }
+  .notice { background:#3a2a10; border:1px solid #6b4d16; color:#ffd99a; border-radius:10px; padding:10px 12px; font-size:14px; margin-bottom:12px; }
+  .notice.bad { background:#3a1414; border-color:#7a2a2a; color:#ffc0c0; }
+  .panel { border:1px solid var(--line); border-radius:10px; padding:10px; margin-top:10px; }
+  .panel .title { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--bad); margin-right:6px; }
+  .dot.on { background:var(--ok); }
+  .meta { color:var(--mute); font-size:13px; margin:6px 0; }
+  label { font-size:14px; color:var(--mute); }
+  input[type=number] { width:72px; }
+  input, select { font:inherit; background:#0d1014; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  input[type=text] { width:100%; }
+  canvas.preview { display:block; margin-top:8px; max-width:100%; background:#000; border-radius:6px; }
+  .patterns { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .patterns label { display:flex; gap:6px; align-items:center; border:1px solid var(--line); border-radius:8px; padding:10px; color:var(--text); }
+  .result { font-size:14px; margin-top:8px; }
+  .result b { color:var(--warn); }
+  pre#log { white-space:pre-wrap; font-size:12px; color:var(--mute); max-height:240px; overflow:auto; margin:0; }
+  .small { font-size:13px; color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>字幕機連線測試</h1>
+  <p>不經 iPixel，直接用手機藍牙連 LED_BLE_ 開頭的字幕機。只傳測試畫面，不調整亮度、方向等設定。</p>
+</header>
+<main>
+  <div id="support" class="notice bad" hidden>這個瀏覽器不能用藍牙。請用 Android 手機的 Chrome 開這個網址（iPhone 不支援）。</div>
+  <div class="notice">連線前請先把 iPixel App 完全關掉：一台字幕機同時只能連一支手機。</div>
+
+  <section>
+    <h2>1. 連線字幕機</h2>
+    <div class="row">
+      <button id="btnAdd">＋ 連線一台字幕機</button>
+      <button id="btnRe" class="ghost">重新連上之前的字幕機</button>
+    </div>
+    <p class="small">每按一次「＋」連一台，要連兩台就按兩次。連上後會自動查詢像素尺寸；查不到的請自己填。</p>
+    <div id="panels"></div>
+  </section>
+
+  <section>
+    <h2>2. 選測試畫面</h2>
+    <div class="patterns">
+      <label><input type="radio" name="pat" value="frame" checked> 外框（檢查尺寸）</label>
+      <label><input type="radio" name="pat" value="eye"> 眼睛（檢查鏡像）</label>
+      <label><input type="radio" name="pat" value="arrow"> 箭頭（檢查方向）</label>
+      <label><input type="radio" name="pat" value="text"> 自訂文字</label>
+    </div>
+    <div id="textOpts" style="margin-top:10px" hidden>
+      <input id="txt" type="text" value="真田騎士" maxlength="20">
+      <div class="row" style="margin-top:8px">
+        <label>文字顏色 <input id="txtColor" type="color" value="#ffcc00"></label>
+        <label>背景 <input id="bgColor" type="color" value="#000000"></label>
+      </div>
+      <p class="small">這版文字是靜止的；捲動效果之後做正式 App 時再加。</p>
+    </div>
+    <p class="small">外框測試：四邊應該剛好各有一圈紅色，右下角有白點。如果邊被切掉或沒填滿，代表尺寸不對。</p>
+  </section>
+
+  <section>
+    <h2>3. 傳送</h2>
+    <div class="row">
+      <button id="btnAll">全部同時傳送</button>
+      <button id="btnSeq" class="ghost">一台一台傳送</button>
+    </div>
+    <div id="result" class="result"></div>
+  </section>
+
+  <section>
+    <h2>紀錄</h2>
+    <pre id="log"></pre>
+    <div class="row" style="margin-top:8px"><button id="btnCopy" class="ghost">複製紀錄</button></div>
+  </section>
+</main>
+
+<script type="module">
+import { Panel, NAME_PREFIX, OPTIONAL_SERVICES, encodePNG } from './protocol.js';
+
+const $ = (s) => document.querySelector(s);
+const logEl = $('#log');
+function log(m) {
+  const t = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+  logEl.textContent += `${t} ${m}\n`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+const store = {
+  get(name) { try { return JSON.parse(localStorage.getItem('ledtest:' + name)) || {}; } catch { return {}; } },
+  set(name, v) { try { localStorage.setItem('ledtest:' + name, JSON.stringify(v)); } catch {} },
+};
+
+const panels = []; // { panel, el, opts:{w,h,transform} }
+
+if (!navigator.bluetooth) {
+  $('#support').hidden = false;
+  ['#btnAdd', '#btnRe', '#btnAll', '#btnSeq'].forEach((s) => ($(s).disabled = true));
+}
+
+// ---------- 畫面 ----------
+function pattern() { return document.querySelector('input[name=pat]:checked').value; }
+
+function drawBinaryText(ctx, w, h, text, color, bg) {
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  const t = document.createElement('canvas'); t.width = w; t.height = h;
+  const c = t.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+  let size = Math.floor(h * 0.95);
+  const font = (s) => `bold ${s}px "Noto Sans TC","PingFang TC",sans-serif`;
+  c.font = font(size);
+  while (size > 6 && c.measureText(text).width > w - 2) { size--; c.font = font(size); }
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(text, w / 2, h / 2 + 1);
+  const src = c.getImageData(0, 0, w, h).data;
+  const out = ctx.getImageData(0, 0, w, h);
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  for (let i = 0; i < src.length; i += 4) {
+    if (src[i] > 110) { out.data[i] = rgb[0]; out.data[i + 1] = rgb[1]; out.data[i + 2] = rgb[2]; }
+  }
+  ctx.putImageData(out, 0, 0);
+}
+
+function drawPattern(ctx, w, h, pat) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+  if (pat === 'frame') {
+    ctx.fillStyle = '#ff2a2a';
+    ctx.fillRect(0, 0, w, 1); ctx.fillRect(0, h - 1, w, 1); ctx.fillRect(0, 0, 1, h); ctx.fillRect(w - 1, 0, 1, h);
+    ctx.fillStyle = '#2aff6a';
+    const n = Math.max(w, h);
+    for (let i = 0; i < n; i++) ctx.fillRect(Math.round(i * (w - 1) / (n - 1)), Math.round(i * (h - 1) / (n - 1)), 1, 1);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(w - 2, h - 2, 1, 1);
+    // 左上角藍點，翻轉時看得出來
+    ctx.fillStyle = '#3b8cff'; ctx.fillRect(1, 1, 2, 2);
+  } else if (pat === 'eye') {
+    const cx = w / 2, cy = h / 2, rx = w * 0.46, ry = h * 0.42;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    const pr = Math.min(rx, ry) * 0.8;
+    const px = cx + rx * 0.45;
+    ctx.fillStyle = '#1e7bff';
+    ctx.beginPath(); ctx.arc(px, cy, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.arc(px, cy, pr * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(Math.round(px - pr * 0.35), Math.round(cy - pr * 0.45), Math.max(1, Math.round(pr * 0.25)), Math.max(1, Math.round(pr * 0.25)));
+  } else if (pat === 'arrow') {
+    const g = ctx.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, '#00e0ff'); g.addColorStop(1, '#ff3df2');
+    ctx.fillStyle = g;
+    const mid = h / 2, shaft = Math.max(2, Math.round(h * 0.3)), head = Math.min(w * 0.35, h * 1.2);
+    ctx.fillRect(Math.round(w * 0.08), Math.round(mid - shaft / 2), Math.round(w * 0.92 - head - w * 0.08 + 1), shaft);
+    ctx.beginPath(); ctx.moveTo(w * 0.92 - head, h * 0.08); ctx.lineTo(w * 0.92, mid); ctx.lineTo(w * 0.92 - head, h * 0.92); ctx.closePath(); ctx.fill();
+  } else if (pat === 'text') {
+    drawBinaryText(ctx, w, h, $('#txt').value || ' ', $('#txtColor').value, $('#bgColor').value);
+  }
+}
+
+/** 依這台的尺寸和處理方式畫出要送的畫面，回傳 RGBA */
+function render(opts) {
+  const { w, h, transform } = opts;
+  const base = document.createElement('canvas'); base.width = w; base.height = h;
+  drawPattern(base.getContext('2d'), w, h, pattern());
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const c = out.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  if (transform === 'mirror') { c.translate(w, 0); c.scale(-1, 1); }
+  else if (transform === 'flipv') { c.translate(0, h); c.scale(1, -1); }
+  else if (transform === 'rot180') { c.translate(w, h); c.scale(-1, -1); }
+  c.drawImage(base, 0, 0);
+  return c.getImageData(0, 0, w, h).data;
+}
+
+function drawPreview(canvas, rgba, w, h) {
+  const cell = Math.max(3, Math.min(10, Math.floor(660 / w)));
+  canvas.width = w * cell; canvas.height = h * cell;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+    c.fillStyle = (r | g | b) ? `rgb(${r},${g},${b})` : '#161a1f';
+    c.beginPath(); c.arc(x * cell + cell / 2, y * cell + cell / 2, cell * 0.38, 0, Math.PI * 2); c.fill();
+  }
+}
+
+function refreshPreviews() {
+  for (const p of panels) {
+    if (!p.opts.w || !p.opts.h) continue;
+    drawPreview(p.el.querySelector('canvas'), render(p.opts), p.opts.w, p.opts.h);
+  }
+}
+
+// ---------- 每台字幕機的卡片 ----------
+function addPanelCard(panel) {
+  const saved = store.get(panel.name);
+  const opts = {
+    w: saved.w || panel.width || '',
+    h: saved.h || panel.height || '',
+    transform: saved.transform || (panels.length === 1 ? 'mirror' : 'none'),
+  };
+  const el = document.createElement('div');
+  el.className = 'panel';
+  el.innerHTML = `
+    <div class="title"><div><span class="dot on"></span><b></b></div><button class="ghost btnDis">中斷</button></div>
+    <div class="meta"></div>
+    <div class="row">
+      <label>寬 <input type="number" class="w" min="1" max="512"></label>
+      <label>高 <input type="number" class="h" min="1" max="128"></label>
+      <label>畫面 <select class="tf">
+        <option value="none">原圖</option>
+        <option value="mirror">左右鏡像</option>
+        <option value="flipv">上下翻轉</option>
+        <option value="rot180">轉 180 度</option>
+      </select></label>
+    </div>
+    <canvas class="preview"></canvas>
+    <div class="meta time"></div>`;
+  el.querySelector('b').textContent = panel.name;
+  const meta = el.querySelector('.meta');
+  meta.textContent = panel.typeCode != null
+    ? `型號代碼 ${panel.typeCode}${panel.width ? `（自動判斷 ${panel.width}×${panel.height}）` : '（對照表沒有，請填尺寸）'}${panel.firmware ? `　韌體 ${panel.firmware}` : ''}`
+    : '沒查到型號，請自己填寬和高';
+  const wI = el.querySelector('.w'), hI = el.querySelector('.h'), tf = el.querySelector('.tf');
+  wI.value = opts.w; hI.value = opts.h; tf.value = opts.transform;
+  const save = () => {
+    opts.w = parseInt(wI.value, 10) || 0; opts.h = parseInt(hI.value, 10) || 0; opts.transform = tf.value;
+    store.set(panel.name, { w: opts.w, h: opts.h, transform: opts.transform });
+    refreshPreviews();
+  };
+  wI.addEventListener('change', save); hI.addEventListener('change', save); tf.addEventListener('change', save);
+  el.querySelector('.btnDis').addEventListener('click', () => panel.disconnect());
+  panel.onDisconnect = () => { el.querySelector('.dot').classList.remove('on'); };
+  $('#panels').appendChild(el);
+  const entry = { panel, el, opts };
+  panels.push(entry);
+  save();
+  return entry;
+}
+
+async function attach(device) {
+  if (panels.some((p) => p.panel.device.id === device.id && p.panel.connected)) { log(`${device.name} 已經連著了`); return; }
+  const old = panels.findIndex((p) => p.panel.device.id === device.id);
+  if (old >= 0) { panels[old].el.remove(); panels.splice(old, 1); }
+  const panel = new Panel(device, log);
+  try {
+    await panel.connect();
+    addPanelCard(panel);
+  } catch (e) {
+    log(`[${device.name}] 連線失敗：${e.message}`);
+    panel.disconnect();
+  }
+}
+
+$('#btnAdd').addEventListener('click', async () => {
+  try {
+    const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: NAME_PREFIX }], optionalServices: OPTIONAL_SERVICES });
+    await attach(device);
+  } catch (e) {
+    if (e.name !== 'NotFoundError') log(`選擇裝置失敗：${e.message}`);
+  }
+});
+
+$('#btnRe').addEventListener('click', async () => {
+  if (!navigator.bluetooth.getDevices) { log('這個 Chrome 版本不支援自動重新連線，請用「＋ 連線一台字幕機」'); return; }
+  const list = (await navigator.bluetooth.getDevices()).filter((d) => (d.name || '').startsWith(NAME_PREFIX));
+  if (!list.length) { log('沒有之前連過的字幕機，請用「＋ 連線一台字幕機」'); return; }
+  log(`找到 ${list.length} 台之前連過的字幕機，嘗試連線…`);
+  await Promise.all(list.map((d) => attach(d)));
+});
+
+// ---------- 傳送 ----------
+async function sendTo(entry) {
+  const { panel, opts, el } = entry;
+  if (!panel.connected) throw new Error('沒有連線');
+  if (!opts.w || !opts.h) throw new Error('還沒填尺寸');
+  const png = await encodePNG(render(opts), opts.w, opts.h);
+  const ms = await panel.sendFile(png, 'png', 0);
+  el.querySelector('.time').textContent = `上次傳送：${png.length} bytes，${Math.round(ms)} 毫秒`;
+  return { name: panel.name, ms, end: performance.now() };
+}
+
+async function run(parallel) {
+  const live = panels.filter((p) => p.panel.connected);
+  if (!live.length) { $('#result').textContent = '還沒有連上任何字幕機。'; return; }
+  $('#btnAll').disabled = $('#btnSeq').disabled = true;
+  $('#result').textContent = '傳送中…';
+  const t0 = performance.now();
+  const results = [];
+  const one = async (e) => {
+    try { results.push(await sendTo(e)); }
+    catch (err) { log(`[${e.panel.name}] 傳送失敗：${err.message}`); results.push({ name: e.panel.name, error: err.message }); }
+  };
+  if (parallel) await Promise.all(live.map(one));
+  else for (const e of live) await one(e);
+  const ok = results.filter((r) => !r.error);
+  let html = results.map((r) => r.error ? `${r.name}：失敗（${r.error}）` : `${r.name}：${Math.round(r.end - t0)} 毫秒完成`).join('<br>');
+  if (ok.length >= 2) {
+    const ends = ok.map((r) => r.end);
+    html += `<br>兩台完成時間相差 <b>${Math.round(Math.max(...ends) - Math.min(...ends))} 毫秒</b>`;
+  }
+  $('#result').innerHTML = html;
+  log(`${parallel ? '同時' : '依序'}傳送結束：${results.map((r) => r.error ? `${r.name} 失敗` : `${r.name} ${Math.round(r.end - t0)}ms`).join('、')}`);
+  $('#btnAll').disabled = $('#btnSeq').disabled = false;
+}
+
+$('#btnAll').addEventListener('click', () => run(true));
+$('#btnSeq').addEventListener('click', () => run(false));
+
+document.querySelectorAll('input[name=pat]').forEach((r) => r.addEventListener('change', () => {
+  $('#textOpts').hidden = pattern() !== 'text';
+  refreshPreviews();
+}));
+['#txt', '#txtColor', '#bgColor'].forEach((s) => $(s).addEventListener('input', refreshPreviews));
+
+$('#btnCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(logEl.textContent); log('紀錄已複製'); } catch { log('無法複製，請長按紀錄文字自行選取'); }
+});
+
+log('頁面就緒。先關掉 iPixel，再按「＋ 連線一台字幕機」。');
+</script>
+</body>
+</html>
