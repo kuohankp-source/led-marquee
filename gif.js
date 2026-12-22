@@ -105,50 +105,32 @@ function lzw(w, minCodeSize, indices) {
  * 回傳 GIF 檔案位元組（無限重播）
  */
 export function encodeGIF(frames, w, h) {
-  // 先試所有畫格共用一個精確調色盤；放不下（例如照片）就每格各帶自己的調色盤
-  let global = null;
-  try { global = buildPalette(frames, true); } catch { global = null; }
+  // 保守的格式（跟已知在 iPixel 字幕機上能播的 pypixelgui 做法一樣）：
+  // 只用一個共用調色盤（至少 16 色）、不用每格自己的調色盤（有回報指出字幕機遇到會卡在第一格）、
+  // 每格處理方式 2、每格最短 0.02 秒。
+  const pal = buildPalette(frames);
+  let n = 3; // 調色盤大小 = 2^(n+1)，至少 16 色
+  while ((1 << (n + 1)) < pal.colors.length) n++;
+  const tableSize = 1 << (n + 1);
+  const minCodeSize = n + 1;
 
   const out = new ByteWriter();
   out.str('GIF89a');
   out.u16(w); out.u16(h);
-  if (global) {
-    const { n } = tableInfo(global);
-    out.byte(0xf0 | n); out.byte(0); out.byte(0);
-    writeTable(out, global);
-  } else {
-    out.byte(0x70); out.byte(0); out.byte(0);
+  out.byte(0xf0 | n); out.byte(0); out.byte(0);
+  for (let i = 0; i < tableSize; i++) {
+    const c = pal.colors[i] || [0, 0, 0];
+    out.byte(c[0]); out.byte(c[1]); out.byte(c[2]);
   }
   // 無限重播
   out.bytes([0x21, 0xff, 0x0b]); out.str('NETSCAPE2.0'); out.bytes([0x03, 0x01, 0x00, 0x00, 0x00]);
 
   for (const f of frames) {
     const delay = Math.max(2, Math.min(65535, Math.round(f.delay)));
-    out.bytes([0x21, 0xf9, 0x04, 0x04]); out.u16(delay); out.bytes([0x00, 0x00]);
-    out.byte(0x2c); out.u16(0); out.u16(0); out.u16(w); out.u16(h);
-    let pal = global;
-    if (global) out.byte(0);
-    else {
-      pal = buildPalette([f]);
-      out.byte(0x80 | tableInfo(pal).n);
-      writeTable(out, pal);
-    }
-    lzw(out, tableInfo(pal).minCodeSize, indexFrame(f.data, pal));
+    out.bytes([0x21, 0xf9, 0x04, 0x08]); out.u16(delay); out.bytes([0x00, 0x00]);
+    out.byte(0x2c); out.u16(0); out.u16(0); out.u16(w); out.u16(h); out.byte(0);
+    lzw(out, minCodeSize, indexFrame(f.data, pal));
   }
   out.byte(0x3b);
   return out.result();
-}
-
-function tableInfo(pal) {
-  let n = 0; // 調色盤大小 = 2^(n+1)
-  while ((1 << (n + 1)) < pal.colors.length) n++;
-  return { n, size: 1 << (n + 1), minCodeSize: Math.max(2, n + 1) };
-}
-
-function writeTable(out, pal) {
-  const { size } = tableInfo(pal);
-  for (let i = 0; i < size; i++) {
-    const c = pal.colors[i] || [0, 0, 0];
-    out.byte(c[0]); out.byte(c[1]); out.byte(c[2]);
-  }
 }
