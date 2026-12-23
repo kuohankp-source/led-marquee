@@ -266,6 +266,10 @@ function applyTransform(canvas, w, h, transform) {
  * 整個節目（或只有某幾個畫面）在 w×h 上的畫格，相同的連續畫格會合併。
  * 回傳 [{ data: RGBA, delay }]
  */
+// 動畫最多用幾種顏色。字幕機播色彩多的動畫會卡住（實測有照片的節目會卡、純文字不會）；
+// 已知能在這種字幕機穩定播放的做法是整個動畫共用 16 色以內。
+export const MAX_ANIM_COLORS = 16;
+
 export function renderProgram(program, w, h, images, { transform = 'none', only = null } = {}) {
   const out = [];
   let prevKey = null;
@@ -283,7 +287,67 @@ export function renderProgram(program, w, h, images, { transform = 'none', only 
       }
     }
   }
+  // 只要節目會動（超過一個畫面或有動畫），就把顏色限制在 16 色，預覽和送出一致
+  if (program.screens.length > 1 || out.length > 1) limitColors(out, MAX_ANIM_COLORS);
   return out;
+}
+
+/**
+ * 把所有畫格的顏色減到 max 種以內（中位切割法，依像素數加權），直接改 frames 裡的資料。
+ * 顏色本來就夠少（純文字節目）時完全不動。
+ */
+export function limitColors(frames, max = MAX_ANIM_COLORS) {
+  const counts = new Map();
+  for (const f of frames) {
+    const d = f.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+  }
+  if (counts.size <= max) return frames;
+  const colors = [...counts].map(([k, n]) => ({ r: (k >> 16) & 255, g: (k >> 8) & 255, b: k & 255, n, k }));
+  let boxes = [colors];
+  const range = (box, ch) => { let lo = 255, hi = 0; for (const c of box) { if (c[ch] < lo) lo = c[ch]; if (c[ch] > hi) hi = c[ch]; } return hi - lo; };
+  while (boxes.length < max) {
+    // 挑「顏色範圍 × 像素數」最大、而且還能再切的盒子
+    let best = -1, bestScore = -1;
+    boxes.forEach((b, i) => {
+      if (b.length < 2) return;
+      const score = Math.max(range(b, 'r'), range(b, 'g'), range(b, 'b')) * Math.log2(2 + b.length);
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    if (best < 0) break;
+    const box = boxes[best];
+    const ch = ['r', 'g', 'b'].reduce((a, c) => (range(box, c) > range(box, a) ? c : a), 'r');
+    box.sort((a, b) => a[ch] - b[ch]);
+    const total = box.reduce((s, c) => s + c.n, 0);
+    let acc = 0, cut = 1;
+    for (let i = 0; i < box.length - 1; i++) { acc += box[i].n; if (acc >= total / 2) { cut = i + 1; break; } }
+    boxes.splice(best, 1, box.slice(0, cut), box.slice(cut));
+  }
+  // 盒子裡如果有一個顏色佔一半以上（例如文字的純色、黑底），就原樣保留它；否則取平均
+  const map = new Map();
+  for (const b of boxes) {
+    const total = b.reduce((s, c) => s + c.n, 0);
+    let top = b[0];
+    for (const c of b) if (c.n > top.n) top = c;
+    let rep = top;
+    if (top.n < total / 2) {
+      let r = 0, g = 0, bl = 0, wsum = 0;
+      for (const c of b) { const wgt = Math.sqrt(c.n); r += c.r * wgt; g += c.g * wgt; bl += c.b * wgt; wsum += wgt; }
+      rep = { r: Math.round(r / wsum), g: Math.round(g / wsum), b: Math.round(bl / wsum) };
+    }
+    for (const c of b) map.set(c.k, rep);
+  }
+  for (const f of frames) {
+    const d = f.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const c = map.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      d[i] = c.r; d[i + 1] = c.g; d[i + 2] = c.b;
+    }
+  }
+  return frames;
 }
 
 function quickHash(d) { let h = 2166136261; for (let i = 0; i < d.length; i += 3) h = Math.imul(h ^ d[i], 16777619); return h; }

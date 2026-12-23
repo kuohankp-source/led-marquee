@@ -304,7 +304,7 @@ $('#btnPlay').addEventListener('click', async () => {
 function showScreenStill(scr) {
   stopPlay();
   const [w, h] = previewSize();
-  const fr = renderProgram({ screens: [scr] }, w, h, images);
+  const fr = renderProgram(cur.program, w, h, images, { only: [scr.id] });
   if (fr.length > 1 && scr.mode !== 'blink') startPlay(fr, w, h); // 捲動的畫面直接播
   else drawLed(pv, fr[0].data, w, h);
 }
@@ -469,7 +469,7 @@ function screenCard(scr, idx, w, h) {
     const pickBtn = document.createElement('button'); pickBtn.type = 'button'; pickBtn.className = 'ghost';
     pickBtn.textContent = scr.src ? '換一張圖片' : '選擇圖片';
     pickBtn.addEventListener('click', () => pickImage(scr));
-    body.appendChild(field('圖片', pickBtn, '會先縮小再存，字幕機只有幾千顆燈，細節太多的照片看不清楚，簡單的圖示、Logo 效果最好。'));
+    body.appendChild(field('圖片', pickBtn, '會先縮小再存。節目會動的時候，整套最多 16 種顏色（顏色太多字幕機會卡住），預覽看到的就是減色後的樣子。簡單的圖示、Logo、色塊效果最好，照片不適合。'));
     body.appendChild(field('放法', seg(Object.entries(FIT_LABEL), scr.fit, (v) => { scr.fit = v; changed(); })));
     body.appendChild(colorField('空白處的顏色', scr.bg, BG_COLORS, (c) => { scr.bg = c; changed(); }));
     body.appendChild(field('顯示方式', seg([['static', '靜止'], ['scroll', '捲動'], ['blink', '閃爍']], scr.mode === 'auto' ? 'static' : scr.mode, (v) => { scr.mode = v; changed(); }), '長條形的橫幅圖選「捲動」，會照字幕機高度縮放後橫向走過去。'));
