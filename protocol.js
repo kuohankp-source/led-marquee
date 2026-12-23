@@ -112,6 +112,18 @@ export function cmdDeviceInfo(d = new Date()) {
   return new Uint8Array([8, 0, 1, 0x80, d.getHours(), d.getMinutes(), d.getSeconds(), 0]);
 }
 export const cmdFirmware = () => new Uint8Array([4, 0, 5, 0x80]);
+/** 節目格（字幕機自己的記憶體，斷電後還在）：1–10。0 = 只顯示、不存。 */
+export const SLOT_MIN = 1, SLOT_MAX = 10;
+const checkSlot = (n) => {
+  n = Number(n);
+  if (!Number.isInteger(n) || n < SLOT_MIN || n > SLOT_MAX) throw new Error(`節目格要是 ${SLOT_MIN}–${SLOT_MAX}`);
+  return n;
+};
+/** 切換顯示某個節目格（pypixelcolor show_slot） */
+export const cmdShowSlot = (n) => new Uint8Array([7, 0, 8, 0x80, 1, 0, checkSlot(n)]);
+/** 刪除某個節目格（pypixelcolor delete），只刪這一格，不動設定 */
+export const cmdDeleteSlot = (n) => new Uint8Array([7, 0, 2, 1, 1, 0, checkSlot(n)]);
+export { checkSlot };
 /** 亮度 1–100（字幕機本身的設定，會一直保留） */
 export const cmdBrightness = (level) => new Uint8Array([5, 0, 4, 0x80, Math.max(1, Math.min(100, Math.round(level)))]);
 
@@ -248,6 +260,11 @@ export class Panel {
       }
       return performance.now() - t0;
     });
+  }
+
+  /** 把 PNG / GIF 存進節目格 1–10（斷電後還在）。跟 sendFile 一樣的封包，只差最後一個 byte。 */
+  saveFile(fileBytes, kind, slot, onProgress = null) {
+    return this.sendFile(fileBytes, kind, checkSlot(slot), onProgress);
   }
 
   /** 送一個短指令（例如亮度）。字幕機有回覆就回傳 true */

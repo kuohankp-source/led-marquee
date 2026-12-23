@@ -127,7 +127,26 @@
     </div>
     <label class="row" style="margin-top:8px"><input id="fast" type="checkbox"> 快速傳送（節目很長時用；傳送失敗就關掉）</label>
     <div id="pushResult" class="small" style="margin-top:6px"></div>
-    <p class="small">整套節目會做成一個動畫送上去，字幕機會自己一直重播，送完手機就可以離開。</p>
+    <p class="small">整套節目會做成一個動畫送上去，字幕機會自己一直重播，送完手機就可以離開。這樣送是「只顯示、不存」，字幕機斷電後就不見。</p>
+
+    <details id="saveBox" style="margin-top:12px">
+      <summary><b>存進字幕機（斷電後還在）</b> · 試驗中</summary>
+      <div class="notice bad" style="margin-top:8px">這會把節目寫進字幕機自己的記憶體。開源專案提醒：存進去的資料有問題，字幕機可能一直重開、開不了機。所以一次只存一台，而且只能存「剛剛在這台推送過、播得正常」的節目。第一次請先用兩個畫面的小節目試。</div>
+      <div class="row" style="margin-top:8px">
+        <label>字幕機 <select id="saveTarget"></select></label>
+        <label>節目格 <select id="saveSlot"></select></label>
+      </div>
+      <div id="saveCheck" class="small" style="margin-top:6px"></div>
+      <div class="row grow" style="margin-top:8px">
+        <button id="btnSave">存進這台字幕機</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnShowSlot" class="ghost small">播放這個節目格</button>
+        <button id="btnDelSlot" class="danger small">刪除這個節目格</button>
+      </div>
+      <div id="saveResult" class="small" style="margin-top:6px"></div>
+      <div id="savedList" class="small" style="margin-top:6px"></div>
+    </details>
   </section>
 
   <!-- 我的節目 -->
@@ -162,7 +181,7 @@
 </main>
 
 <script type="module">
-import { Panel, NAME_PREFIX, OPTIONAL_SERVICES, encodePNG, cmdBrightness } from './protocol.js';
+import { Panel, NAME_PREFIX, OPTIONAL_SERVICES, encodePNG, cmdBrightness, crc32, cmdShowSlot, cmdDeleteSlot, SLOT_MIN, SLOT_MAX } from './protocol.js';
 import { encodeGIF } from './gif.js';
 import {
   LED_COLORS, SPEEDS, defaultScreen, newProgram, normalizeProgram, programFromLines,
@@ -203,6 +222,7 @@ function openProgram(id) {
   lsSet(LS_CUR, cur.id);
   openScreen = null;
   renderEditor();
+  programChanged();
 }
 function saveAll() { lsSet(LS_PROGS, progs); }
 let saveTimer = null;
@@ -211,6 +231,7 @@ function touch() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveAll(); renderProgList(); }, 400);
   scheduleRefresh();
+  programChanged();
 }
 function addProgram(program, open = true) {
   const entry = { id: newId(), updatedAt: Date.now(), program };
@@ -635,7 +656,7 @@ function importText(text) {
 const panels = []; // { panel, el, opts:{w,h,transform} }
 if (!navigator.bluetooth) {
   $('#support').hidden = false;
-  ['#btnAdd', '#btnRe', '#btnPush', '#btnBri'].forEach((s) => ($(s).disabled = true));
+  ['#btnAdd', '#btnRe', '#btnPush', '#btnBri', '#btnSave', '#btnShowSlot', '#btnDelSlot'].forEach((s) => ($(s).disabled = true));
 }
 
 function addPanelCard(panel) {
@@ -670,11 +691,12 @@ function addPanelCard(panel) {
   };
   wI.addEventListener('change', save); hI.addEventListener('change', save); tf.addEventListener('change', save);
   $('.btnDis', el).addEventListener('click', () => panel.disconnect());
-  panel.onDisconnect = () => { $('.dot', el).classList.remove('on'); };
+  panel.onDisconnect = () => { $('.dot', el).classList.remove('on'); refreshSaveBox(); };
   $('#panels').appendChild(el);
-  const entry = { panel, el, opts };
+  const entry = { panel, el, opts, lastShown: null };
   panels.push(entry);
   save();
+  refreshSaveBox();
   return entry;
 }
 
@@ -719,15 +741,13 @@ $('#btnPush').addEventListener('click', async () => {
     const { panel, opts, el } = entry;
     const bar = $('.bar i', el), st = $('.st', el);
     try {
-      if (!opts.w || !opts.h) throw new Error('還沒填尺寸');
       st.textContent = '製作畫面中…';
-      const frames = renderProgram(cur.program, opts.w, opts.h, images, { transform: opts.transform });
-      const single = frames.length === 1;
-      const bytes = single ? await encodePNG(frames[0].data, opts.w, opts.h) : encodeGIF(frames, opts.w, opts.h);
+      const { frames, bytes, kind } = await buildFile(entry);
       if (cur.program.brightness) await panel.sendCommand(cmdBrightness(cur.program.brightness));
       panel.fast = $('#fast').checked;
       st.textContent = `傳送中（${(bytes.length / 1024).toFixed(1)} KB）…`;
-      const ms = await panel.sendFile(bytes, single ? 'png' : 'gif', 0, (a, b) => { bar.style.width = `${Math.round((a / b) * 100)}%`; });
+      const ms = await panel.sendFile(bytes, kind, 0, (a, b) => { bar.style.width = `${Math.round((a / b) * 100)}%`; });
+      entry.lastShown = { sig: fileSig(bytes), name: cur.program.name, kb: bytes.length / 1024, frames: frames.length };
       st.textContent = `已送出「${cur.program.name}」：${frames.length} 格，${(bytes.length / 1024).toFixed(1)} KB，${(ms / 1000).toFixed(1)} 秒`;
       return { name: panel.name, ok: true };
     } catch (e) {
@@ -739,6 +759,133 @@ $('#btnPush').addEventListener('click', async () => {
   const okN = results.filter((r) => r.ok).length;
   alertBox(`${okN}/${results.length} 台送出完成（${((performance.now() - t0) / 1000).toFixed(1)} 秒）。${okN < results.length ? '失敗的可以再推送一次，或關掉「快速傳送」再試。' : ''}`);
   $('#btnPush').disabled = false;
+  refreshSaveBox();
+});
+
+// ---------- 存進字幕機（節目格，斷電後還在） ----------
+const LS_SAVED = 'ledsign:saved'; // { 字幕機名稱: { 節目格: { name, kb, at } } }
+const FIRST_SAVE_KB = 5;          // 第一次存的節目要很小（兩個畫面約 1 KB）
+
+/** 節目一改，就要重新推送確認過才能存 */
+function programChanged() {
+  if (typeof panels === 'undefined') return;
+  for (const p of panels) p.lastShown = null;
+  refreshSaveBox();
+}
+function fileSig(bytes) { return `${bytes.length}:${crc32(bytes)}`; }
+
+/** 依這台字幕機的尺寸與畫面方向，做出要送的檔案（跟推送用的完全一樣） */
+async function buildFile(entry) {
+  const { opts } = entry;
+  if (!opts.w || !opts.h) throw new Error('還沒填尺寸');
+  await loadImages(cur.program, images);
+  const frames = renderProgram(cur.program, opts.w, opts.h, images, { transform: opts.transform });
+  const single = frames.length === 1;
+  const bytes = single ? await encodePNG(frames[0].data, opts.w, opts.h) : encodeGIF(frames, opts.w, opts.h);
+  return { frames, bytes, kind: single ? 'png' : 'gif' };
+}
+
+for (let n = SLOT_MIN; n <= SLOT_MAX; n++) $('#saveSlot').append(new Option(`第 ${n} 格`, String(n)));
+
+function saveTargetEntry() {
+  const id = $('#saveTarget').value;
+  return panels.find((p) => p.panel.device.id === id && p.panel.connected) || null;
+}
+function savedFor(name) { return lsGet(LS_SAVED, {})[name] || {}; }
+
+function refreshSaveBox() {
+  const sel = $('#saveTarget');
+  const keep = sel.value;
+  sel.innerHTML = '';
+  const live = panels.filter((p) => p.panel.connected);
+  for (const p of live) sel.append(new Option(p.panel.name, p.panel.device.id));
+  if (live.some((p) => p.panel.device.id === keep)) sel.value = keep;
+  const entry = saveTargetEntry();
+  const ok = !!navigator.bluetooth && !!entry;
+  $('#btnShowSlot').disabled = !ok; $('#btnDelSlot').disabled = !ok;
+  const chk = $('#saveCheck');
+  if (!entry) { chk.textContent = '先在上面連線字幕機。'; $('#btnSave').disabled = true; renderSavedList(null); return; }
+  const firstTime = !Object.keys(savedFor(entry.panel.name)).length;
+  if (!entry.lastShown) {
+    chk.textContent = `要先按上面的「推送節目」，確認這個節目在 ${entry.panel.name} 上播得正常，才能存。`;
+  } else {
+    chk.textContent = `${entry.panel.name} 剛剛推送過「${entry.lastShown.name}」（${entry.lastShown.frames} 格，${entry.lastShown.kb.toFixed(1)} KB）。`
+      + (firstTime && entry.lastShown.kb > FIRST_SAVE_KB ? ` 這台還沒存過東西，第一次請先存 ${FIRST_SAVE_KB} KB 以下的小節目。` : '');
+  }
+  $('#btnSave').disabled = !ok || !entry.lastShown || (firstTime && entry.lastShown.kb > FIRST_SAVE_KB);
+  renderSavedList(entry);
+}
+$('#saveTarget').addEventListener('change', refreshSaveBox);
+$('#saveBox').addEventListener('toggle', refreshSaveBox);
+
+function renderSavedList(entry) {
+  const box = $('#savedList');
+  if (!entry) { box.textContent = ''; return; }
+  const s = savedFor(entry.panel.name);
+  const keys = Object.keys(s).sort((a, b) => a - b);
+  box.textContent = keys.length
+    ? `這支手機存進 ${entry.panel.name} 的紀錄：` + keys.map((k) => `第 ${k} 格「${s[k].name}」`).join('、')
+    : `這支手機還沒存過東西到 ${entry.panel.name}（用 iPixel 存的看不到）。`;
+}
+function rememberSaved(name, slot, info) {
+  const all = lsGet(LS_SAVED, {});
+  all[name] = all[name] || {};
+  if (info) all[name][slot] = info; else delete all[name][slot];
+  lsSet(LS_SAVED, all);
+}
+function saveMsg(m) { $('#saveResult').textContent = m; log(m); }
+
+$('#btnSave').addEventListener('click', async () => {
+  const entry = saveTargetEntry();
+  if (!entry || !entry.lastShown) { refreshSaveBox(); return; }
+  const slot = parseInt($('#saveSlot').value, 10);
+  const { panel, el } = entry;
+  $('#btnSave').disabled = true;
+  stopPlay();
+  try {
+    const { frames, bytes, kind } = await buildFile(entry);
+    if (fileSig(bytes) !== entry.lastShown.sig) {
+      entry.lastShown = null;
+      saveMsg('節目在推送後有改過。請先再按一次「推送節目」，確認播得正常再存。');
+      return;
+    }
+    const old = savedFor(panel.name)[slot];
+    const ask = `要把「${cur.program.name}」（${frames.length} 格，${(bytes.length / 1024).toFixed(1)} KB）存進 ${panel.name} 的第 ${slot} 格嗎？\n\n`
+      + (old ? `這一格原本存的是「${old.name}」，會被蓋掉。\n` : '這一格如果有用 iPixel 存的東西，會被蓋掉。\n')
+      + '存完請拔電再插回去，確認能正常開機。';
+    if (!confirm(ask)) { saveMsg('已取消，沒有存。'); return; }
+    panel.fast = false; // 存進記憶體一律用一般速度，每包都等字幕機回應
+    const bar = $('.bar i', el), st = $('.st', el);
+    st.textContent = `存進第 ${slot} 格中（${(bytes.length / 1024).toFixed(1)} KB）…`;
+    log(`[${panel.name}] 存進節目格 ${slot}：${frames.length} 格，${bytes.length} bytes，CRC ${crc32(bytes).toString(16)}`);
+    const ms = await panel.saveFile(bytes, kind, slot, (a, b) => { bar.style.width = `${Math.round((a / b) * 100)}%`; });
+    rememberSaved(panel.name, slot, { name: cur.program.name, kb: +(bytes.length / 1024).toFixed(1), at: new Date().toISOString() });
+    const shown = await panel.sendCommand(cmdShowSlot(slot));
+    log(`[${panel.name}] 播放節目格 ${slot}：${shown ? '有回應' : '沒有回應（不一定是問題）'}`);
+    st.textContent = `已存進第 ${slot} 格：「${cur.program.name}」，${(ms / 1000).toFixed(1)} 秒`;
+    saveMsg(`已存進 ${panel.name} 第 ${slot} 格。現在可以拔電、等 5 秒再插回去，看開機後會不會自己播「${cur.program.name}」。`);
+  } catch (e) {
+    saveMsg(`存的時候失敗：${e.message}。先不要拔電，複製下面的連線紀錄給我。`);
+  } finally {
+    refreshSaveBox();
+  }
+});
+
+$('#btnShowSlot').addEventListener('click', async () => {
+  const entry = saveTargetEntry(); if (!entry) return;
+  const slot = parseInt($('#saveSlot').value, 10);
+  const r = await entry.panel.sendCommand(cmdShowSlot(slot)).catch((e) => { log(e.message); return false; });
+  saveMsg(`已請 ${entry.panel.name} 播放第 ${slot} 格${r ? '' : '（字幕機沒有回應，看畫面有沒有換）'}。如果這格是空的，字幕機會輪流播其他有存東西的格子。`);
+});
+
+$('#btnDelSlot').addEventListener('click', async () => {
+  const entry = saveTargetEntry(); if (!entry) return;
+  const slot = parseInt($('#saveSlot').value, 10);
+  if (!confirm(`要刪除 ${entry.panel.name} 第 ${slot} 格存的節目嗎？只刪這一格，亮度等設定不會動。`)) return;
+  const r = await entry.panel.sendCommand(cmdDeleteSlot(slot)).catch((e) => { log(e.message); return false; });
+  rememberSaved(entry.panel.name, slot, null);
+  saveMsg(`已送出刪除 ${entry.panel.name} 第 ${slot} 格${r ? '' : '（字幕機沒有回應）'}。`);
+  refreshSaveBox();
 });
 
 $('#btnCopyLog').addEventListener('click', async () => {
