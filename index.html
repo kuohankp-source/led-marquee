@@ -896,6 +896,18 @@ $('#btnCopyLog').addEventListener('click', async () => {
 fillSizeSelect();
 openProgram(lsGet(LS_CUR, null));
 window.addEventListener('resize', () => scheduleRefresh());
+// 網址帶 ?import=samples/檔名.json 時，自動匯入這個網站 samples 資料夾裡的節目檔（只接受同網站的 samples/）
+(async () => {
+  const imp = new URLSearchParams(location.search).get('import');
+  if (!imp) return;
+  history.replaceState(null, '', location.pathname);
+  if (!/^samples\/[A-Za-z0-9_.-]+\.json$/.test(imp)) { alertBox('網址裡的節目檔名稱不對，沒有匯入。'); return; }
+  try {
+    const r = await fetch(imp, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    importText(await r.text());
+  } catch (e) { alertBox(`匯入節目檔失敗：${e.message}`); }
+})();
 log('頁面就緒。');
 </script>
 </body>

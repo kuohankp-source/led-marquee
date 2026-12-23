@@ -1,0 +1,10 @@
+{
+  "format": "led-program",
+  "version": 1,
+  "name": "試存7KB",
+  "brightness": 50,
+  "screens": [
+    { "type": "text", "text": "真田", "color": "#ff2a8a", "mode": "static", "seconds": 2 },
+    { "type": "text", "text": "歡迎", "color": "#00e5ff", "mode": "scroll", "speed": "fast" }
+  ]
+}
